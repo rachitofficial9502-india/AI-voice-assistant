@@ -1,0 +1,612 @@
+# Project: Personal AI Voice Assistant
+
+## 1. Project Overview
+
+Build a personal AI voice assistant for Windows using Python.
+
+The assistant should provide a voice-based conversational experience similar to ChatGPT Voice Mode, with an animated orb that visually responds to the assistant's current state.
+
+The user should be able to:
+- Talk to the assistant.
+- Ask general questions.
+- Have contextual conversations.
+- Hear spoken responses.
+- Search the internet.
+- Open websites and desktop applications.
+- Perform basic computer operations.
+
+### Primary objective
+
+Build a modular, provider-independent AI voice assistant with support for both local and cloud-based language models.
+
+The application should work without paid APIs when configured to use local models.
+
+---
+
+## 2. Core Product Experience
+
+### Interface
+
+Build a modern, minimal web interface.
+
+The main screen should contain:
+- A large animated assistant orb.
+- Microphone button.
+- Conversation transcript.
+- Listening animation.
+- Thinking animation.
+- Speaking animation.
+- Stop-speaking button.
+- Conversation reset option.
+
+### Assistant states
+
+1. IDLE: Waiting for user input.
+2. LISTENING: Recording user speech.
+3. PROCESSING: Transcribing audio and generating a response.
+4. SPEAKING: Playing generated speech.
+5. EXECUTING: Performing a requested action.
+6. ERROR: Displaying an error.
+
+Use distinct visual animations for each state.
+
+---
+
+## 3. Technology Stack
+
+### Language
+Python.
+
+### Backend
+- FastAPI
+- Uvicorn
+- Async processing where appropriate.
+
+### Frontend
+- HTML
+- CSS
+- Vanilla JavaScript
+- Web Audio API
+- MediaRecorder API
+
+### Speech-to-Text
+
+Primary: faster-whisper.
+
+Run locally.
+
+Responsibilities:
+- Convert audio into text.
+- Support English and Hindi where model accuracy permits.
+- Handle recording errors.
+- Return transcriptions to the backend.
+
+### AI Brain: Multiple Provider Support
+
+This is a critical architectural requirement.
+
+The assistant must support three AI providers:
+
+**Provider 1: Ollama**
+- Run language models locally.
+- Communicate through Ollama's local API.
+- No paid API required.
+
+**Provider 2: OpenAI**
+- Connect through the official API.
+- Authenticate using an API key.
+- Allow model selection through configuration.
+
+**Provider 3: Google Gemini**
+- Connect through the official Gemini API.
+- Authenticate using an API key.
+- Allow model selection through configuration.
+
+All three providers must implement the same internal interface.
+
+The conversation manager must not depend directly on any particular provider.
+
+### Text-to-Speech
+
+Primary: Kokoro TTS, if compatible with the computer.
+
+Fallback: pyttsx3 using installed Windows voices.
+
+The TTS engine should convert generated responses into playable audio.
+
+Keep speech generation separate from the LLM provider so changing the AI provider does not affect TTS.
+
+---
+
+## 4. Critical Requirement: Central Configuration File
+
+Create a dedicated configuration file:
+
+`backend/config.py`
+
+This file should control the assistant's major settings.
+
+Example configuration:
+
+```python
+# AI PROVIDER
+AI_PROVIDER = "ollama"
+
+# Available providers:
+# "ollama"
+# "openai"
+# "gemini"
+
+# MODEL CONFIGURATION
+
+OLLAMA_MODEL = "your-local-model"
+
+OPENAI_MODEL = "your-openai-model"
+
+GEMINI_MODEL = "your-gemini-model"
+
+# API CONFIGURATION
+OPENAI_API_KEY = None
+GEMINI_API_KEY = None
+
+OLLAMA_BASE_URL = "http://localhost:11434"
+
+# SPEECH CONFIGURATION
+STT_PROVIDER = "faster-whisper"
+STT_MODEL = "small"
+
+TTS_PROVIDER = "kokoro"
+
+# ASSISTANT CONFIGURATION
+ASSISTANT_NAME = "Assistant"
+
+DEFAULT_LANGUAGE = "en"
+
+MAX_CONVERSATION_HISTORY = 20
+
+# APPLICATION CONFIGURATION
+DEBUG = True
+```
+
+This is an illustrative configuration. The coding agent should choose valid model identifiers based on current provider availability and hardware compatibility.
+
+### Switching providers
+
+The user should only need to change:
+
+```python
+AI_PROVIDER = "ollama"
+```
+
+To:
+
+```python
+AI_PROVIDER = "openai"
+```
+
+Or:
+
+```python
+AI_PROVIDER = "gemini"
+```
+
+The rest of the application must continue working without code changes.
+
+### API key management
+
+Do not commit API keys to GitHub.
+
+Use environment variables or a `.env` file.
+
+The configuration file should read credentials securely from the environment.
+
+For example:
+
+```python
+import os
+
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+```
+
+Create a `.env.example` file containing placeholder variable names, never actual secrets.
+
+---
+
+## 5. Provider Architecture
+
+Implement a common LLM interface.
+
+Suggested structure:
+
+```text
+services/
+    llm/
+        base.py
+        ollama_provider.py
+        openai_provider.py
+        gemini_provider.py
+        factory.py
+```
+
+### Base interface
+
+Define a common interface that each provider implements.
+
+It should support:
+- Sending conversation messages.
+- Receiving generated responses.
+- Maintaining message roles and conversation context.
+- Supporting tool calls.
+- Handling provider errors.
+
+The factory should inspect `AI_PROVIDER` in the configuration and instantiate the appropriate provider.
+
+Conceptually:
+
+```text
+Configuration
+     |
+     v
+Provider Factory
+     |
+     +---- Ollama
+     |
+     +---- OpenAI
+     |
+     +---- Gemini
+```
+
+The conversation manager communicates only with the common interface.
+
+Do not write provider-specific conditionals throughout the application.
+
+### Provider requirements
+
+All providers should offer equivalent application-level capabilities.
+
+Where providers have different tool-calling formats, normalize them into one internal format.
+
+Where a provider does not support a particular capability, handle that limitation explicitly rather than silently breaking functionality.
+
+---
+
+## 6. Voice Input
+
+Implement push-to-talk first.
+
+Flow:
+
+1. User clicks microphone.
+2. Browser requests microphone access.
+3. Audio recording begins.
+4. User stops recording.
+5. Audio is sent to FastAPI.
+6. Backend passes audio to the STT service.
+7. Transcribed text is returned.
+8. Frontend displays the recognized text.
+
+Handle:
+- Microphone permissions.
+- Empty recordings.
+- Invalid audio formats.
+- Recording failures.
+- Network or backend errors.
+
+Design the recording service so continuous listening can be added later.
+
+---
+
+## 7. Conversation Management
+
+Implement a provider-independent conversation manager.
+
+Responsibilities:
+- Store conversation messages.
+- Maintain system instructions.
+- Add user messages.
+- Add assistant responses.
+- Maintain conversational context.
+- Enforce history limits.
+- Reset conversations.
+
+Initially, store history in memory.
+
+Conversation history should be independent of the selected LLM provider.
+
+Changing providers should not require rebuilding the conversation manager.
+
+---
+
+## 8. Voice Output
+
+Flow:
+
+1. Receive generated text.
+2. Send text to the selected TTS engine.
+3. Generate audio locally.
+4. Return audio to the frontend.
+5. Play audio automatically.
+6. Update assistant state to SPEAKING.
+
+Requirements:
+- Stop playback immediately when requested.
+- Avoid overlapping audio.
+- Handle generation failures.
+- Support configurable voice and language where available.
+
+Keep TTS independent of the AI provider.
+
+---
+
+## 9. Assistant Tools and Actions
+
+The assistant should support basic actions.
+
+### A. Internet Search
+
+Examples:
+- Search for Python projects.
+- Find information about a technology.
+- Search for recent news.
+
+Initially, support opening a DuckDuckGo search page.
+
+Later, add automatic search result extraction and summarization through an appropriate free solution.
+
+### B. Opening Websites
+
+Examples:
+- Open YouTube.
+- Open GitHub.
+- Open Google.
+- Open ChatGPT.
+
+Use Python's webbrowser module.
+
+### C. Opening Windows Applications
+
+Examples:
+- VS Code.
+- Notepad.
+- Calculator.
+- File Explorer.
+- Chrome.
+
+Use a predefined application registry with known executable paths or supported Windows launch commands.
+
+### D. Basic System Operations
+
+Examples:
+- Tell current date and time.
+- Open a folder.
+- Launch an application.
+- Open a website.
+
+### Tool execution architecture
+
+Implement a central tool registry.
+
+Each tool should have:
+- Tool name.
+- Description.
+- Input schema.
+- Validation.
+- Execution function.
+- Structured result.
+
+The LLM can request a tool call, but the backend must validate and execute it.
+
+Never execute arbitrary LLM-generated shell commands.
+
+Require confirmation for potentially destructive or sensitive operations.
+
+---
+
+## 10. Project Architecture
+
+Suggested project structure:
+
+```text
+voice-assistant/
+│
+├── backend/
+│   ├── main.py
+│   ├── config.py
+│   │
+│   ├── api/
+│   │   ├── routes.py
+│   │   └── schemas.py
+│   │
+│   ├── services/
+│   │   ├── speech_to_text.py
+│   │   ├── text_to_speech.py
+│   │   ├── conversation.py
+│   │   │
+│   │   └── llm/
+│   │       ├── base.py
+│   │       ├── ollama_provider.py
+│   │       ├── openai_provider.py
+│   │       ├── gemini_provider.py
+│   │       └── factory.py
+│   │
+│   ├── tools/
+│   │   ├── registry.py
+│   │   ├── browser.py
+│   │   ├── applications.py
+│   │   └── system.py
+│   │
+│   └── models/
+│
+├── frontend/
+│   ├── index.html
+│   ├── style.css
+│   └── script.js
+│
+├── tests/
+│
+├── .env.example
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
+
+This is a suggested structure. Adjust it when necessary without overengineering.
+
+---
+
+## 11. Development Phases
+
+### Phase 1: Foundation
+- Set up Python environment.
+- Inspect hardware and software.
+- Create FastAPI backend.
+- Create basic frontend.
+- Establish frontend-backend communication.
+- Create configuration system.
+
+### Phase 2: Provider Architecture
+- Define common LLM interface.
+- Implement Ollama provider.
+- Implement OpenAI provider.
+- Implement Gemini provider.
+- Implement provider factory.
+- Test switching providers through configuration.
+
+Deliverable: The same text conversation works with all three providers.
+
+### Phase 3: Voice Recording
+- Implement microphone access.
+- Record audio.
+- Send audio to backend.
+- Handle errors.
+
+### Phase 4: Speech Recognition
+- Integrate faster-whisper.
+- Transcribe audio.
+- Display recognized text.
+
+### Phase 5: AI Conversation
+- Connect STT to the conversation manager.
+- Connect the conversation manager to the selected LLM.
+- Maintain conversation context.
+- Test follow-up questions across all providers.
+
+### Phase 6: Speech Generation
+- Integrate Kokoro or the selected fallback.
+- Generate speech.
+- Play responses in the browser.
+- Add stop-speaking functionality.
+
+### Phase 7: Complete Voice Experience
+- Integrate all components.
+- Implement push-to-talk.
+- Add conversation transcript.
+- Implement error handling.
+- Test end-to-end conversations.
+
+### Phase 8: UI and Animation
+- Create the animated orb.
+- Implement listening, processing and speaking states.
+- Add audio-reactive visual feedback.
+- Polish the interface.
+
+### Phase 9: Assistant Tools
+- Internet search.
+- Open websites.
+- Open desktop applications.
+- Basic system operations.
+- Validated tool execution.
+
+### Phase 10: Continuous Conversation
+Stretch goal:
+- Continuous listening.
+- Voice activity detection.
+- Automatic speech segmentation.
+- Interruptions.
+- Better audio lifecycle management.
+
+---
+
+## 12. Non-Functional Requirements
+
+### Modularity
+STT, LLM, TTS and computer tools must be independent components.
+
+### Provider independence
+Changing the LLM provider must not require changes to the conversation manager, STT, TTS, frontend or tool implementations.
+
+### Configuration
+Model names, provider selection, credentials, speech settings and other configurable values should be centrally managed.
+
+### Security
+- Never expose API keys in frontend code.
+- Never execute arbitrary model-generated commands.
+- Validate tool inputs.
+- Use an allowlist for computer operations.
+- Require confirmation for sensitive actions.
+
+### Privacy
+- Process audio locally by default.
+- Do not permanently store audio recordings by default.
+- Keep conversation history in memory initially.
+- Be transparent that selecting a cloud LLM sends conversation content to the chosen provider.
+
+### Performance
+- Avoid blocking the main server event loop.
+- Handle long-running model inference appropriately.
+- Avoid overlapping audio recordings and playback.
+- Provide meaningful loading states.
+
+---
+
+## 13. Definition of Done
+
+The assistant should successfully demonstrate the following:
+
+1. Open the application in a browser.
+2. Click the microphone.
+3. Ask a general question.
+4. Transcribe the voice locally.
+5. Generate an answer using the currently selected LLM provider.
+6. Convert the answer to speech.
+7. Play the response.
+8. Ask a follow-up question and preserve context.
+9. Request an internet search.
+10. Open a Windows application.
+
+Repeat the conversation tests with:
+- Ollama.
+- OpenAI.
+- Gemini.
+
+Changing the provider in `config.py` should be sufficient to switch the AI brain.
+
+The application must not require paid APIs when configured with local models.
+
+---
+
+## 14. Instructions for the Coding Agent
+
+Before implementation:
+
+1. Inspect the Windows environment.
+2. Check Python, CPU, RAM and GPU.
+3. Evaluate suitable local STT, LLM and TTS configurations.
+4. Verify provider SDKs and model compatibility.
+5. Identify potential installation issues.
+6. Propose a final architecture and dependency list.
+
+Do not assume that the computer can run large local models.
+
+Do not hardcode a particular provider into the conversation logic.
+
+Do not implement all phases at once.
+
+Build, test and validate each phase before moving to the next.
+
+Do not unnecessarily change the agreed product requirements.
+
+Prioritize simplicity, modularity, security and a working product.
+
+The ultimate deliverable is a modular personal AI voice assistant for Windows that supports local and cloud-based LLM providers through a simple configuration change.

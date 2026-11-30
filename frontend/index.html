@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova — Personal AI Voice Assistant</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>Nova</h1>
+      </div>
+      <div class="meta">
+        <span id="providerBadge" class="badge">Connecting...</span>
+        <button id="resetBtn" class="btn-ghost" type="button" title="Reset conversation">Reset</button>
+      </div>
+    </header>
+
+    <section class="orb-stage">
+      <div id="orb" class="orb state-idle" aria-live="polite">
+        <div class="orb-halo"></div>
+        <div class="orb-ring"></div>
+        <div class="orb-core"></div>
+      </div>
+      <p id="statusLabel" class="status-label">IDLE</p>
+      <p id="statusHint" class="status-hint">Click Speak (or Space) to talk, or type below.</p>
+    </section>
+
+    <section id="transcript" class="transcript" aria-label="Conversation transcript">
+      <div class="empty-note">Conversation will appear here.</div>
+    </section>
+
+    <footer class="controls">
+      <button id="micBtn" class="btn-mic" type="button">
+        <span id="micIcon">🎙️</span>
+        <span id="micText">Speak</span>
+      </button>
+      <button id="stopBtn" class="btn-stop hidden" type="button">Stop Speaking</button>
+      <form id="textForm" class="text-form">
+        <input id="textInput" type="text" placeholder="Type a message..." autocomplete="off" />
+        <button id="sendBtn" type="submit" class="btn-send">Send</button>
+      </form>
+    </footer>
+  </main>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>
